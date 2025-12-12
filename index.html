@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Audio Recorder</title>
+<style>
+body {
+    margin:0;
+    height:100vh;
+    font-family:Arial,sans-serif;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:20px;
+    background: linear-gradient(270deg,#0a69ff,#00cfff,#0a69ff);
+    background-size:600% 600%;
+    animation:gradientMove 10s linear infinite;
+    overflow:hidden;
+}
+@keyframes gradientMove{
+    0%{background-position:0% 50%;}
+    50%{background-position:100% 50%;}
+    100%{background-position:0% 50%;}
+}
+
+#audioList {
+    flex:1;
+    width:90%;
+    max-width:600px;
+    margin:auto;
+    overflow-y:auto;
+    display:flex;
+    flex-direction:column;
+    gap:15px;
+    padding-right:5px;
+}
+#audioList::-webkit-scrollbar {width:8px;}
+#audioList::-webkit-scrollbar-track {background: rgba(255,255,255,0.1); border-radius:8px;}
+#audioList::-webkit-scrollbar-thumb {background: rgba(255,255,255,0.3); border-radius:8px;}
+#audioList::-webkit-scrollbar-thumb:hover {background: rgba(255,255,255,0.6);}
+
+.audioItem {
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    background: rgba(255,255,255,0.1);
+    backdrop-filter: blur(12px);
+    padding:15px;
+    border-radius:20px;
+    opacity:0;
+    transform:translateY(20px);
+    animation:fadeIn 0.4s forwards;
+}
+@keyframes fadeIn{to{opacity:1; transform:translateY(0);}}
+.audioItem .name {font-weight:bold; font-size:16px;}
+.audioItem audio {width:100%; border-radius:10px;}
+.audioItem .textOutput {background:rgba(255,255,255,0.1); padding:8px; border-radius:8px; font-size:14px; white-space:pre-wrap;}
+
+.menu {
+    display:none;
+    position:absolute;
+    top:10px;
+    right:10px;
+    background: rgba(0,0,0,0.7);
+    padding:5px;
+    border-radius:10px;
+    flex-direction:column;
+    gap:5px;
+    z-index:10;
+}
+.audioItem:hover .menu { display:flex; }
+.menu button {
+    background:#ff3b3b;
+    color:white;
+    border:none;
+    border-radius:8px;
+    padding:6px 10px;
+    cursor:pointer;
+    font-size:14px;
+    transition:0.2s;
+}
+.menu button:hover { opacity:0.8; }
+.menu button.download { background:#0a69ff; }
+.menu button.transcribe { background:#00cc66; }
+
+#recordBtn {
+    position:fixed;
+    bottom:100px;
+    left:50%;
+    transform:translateX(-50%);
+    width:120px;
+    height:120px;
+    background:white;
+    border-radius:50%;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    cursor:pointer;
+    box-shadow:0 0 25px rgba(255,255,255,0.6);
+    transition:0.3s;
+    z-index:20;
+}
+#recordBtn.active { background:#ff3b3b; }
+#recordBtn svg { width:60px; height:60px; fill:#0a69ff; transition:0.3s; }
+#recordBtn.active svg { fill:white; }
+
+#audioNameInput {
+    position:fixed;
+    bottom:25px;
+    left:50%;
+    transform:translateX(-50%);
+    width:250px;
+    padding:10px 15px;
+    border-radius:20px;
+    border:none;
+    backdrop-filter: blur(10px);
+    background: rgba(255,255,255,0.2);
+    color:white;
+    font-size:16px;
+    text-align:center;
+    outline:none;
+}
+
+/* ----------- MODAL ----------- */
+#modal{
+    position:fixed;
+    top:0; left:0;
+    width:100%; height:100%;
+    background:rgba(0,0,0,0.6);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    z-index:9999;
+}
+#modalBox{
+    background:rgba(255,255,255,0.15);
+    backdrop-filter:blur(15px);
+    padding:20px;
+    border-radius:20px;
+    width:85%;
+    max-width:400px;
+    color:white;
+    line-height:1.5;
+}
+#modalBtns{ 
+    display:flex; 
+    justify-content:flex-end; 
+    gap:10px; 
+    margin-top:15px;
+}
+#modalBtns button{
+    padding:8px 15px;
+    border:none;
+    border-radius:10px;
+    color:white;
+    cursor:pointer;
+}
+#cancelBtn{ background:#ff3b3b; }
+#okBtn{ background:#00cc66; }
+
+</style>
+</head>
+<body>
+
+<div id="audioList"></div>
+<input id="audioNameInput" type="text" placeholder="Ovoz yozish paytida nomni shu yerga yozing">
+
+<!-- MODAL -->
+<div id="modal">
+    <div id="modalBox">
+        <h3 style="margin-top:0; font-size:20px;">Muhim eslatma:</h3>
+
+      
+
+<p>Agar siz yozib olingan ovozni matnga aylantirmoqchi bo‘lsangiz, quyidagi qadamlarni bajaring:</p>
+
+<p>1. Pastdagi <strong>“Matnga o‘zgartirish”</strong> tugmasiga bosing. Bu tugma sizni AudioToText saytiga olib o‘tadi.</p>
+
+<p>2. Sayt ochilganda sizga <strong>Drag  Drop</strong> oynasi chiqadi. Unda ovozingizni yuklash uchun:
+<br>— Drag Drop oynasiga bosing
+<br>— Fayllar ro‘yxatidan yozib olgan ovozingizni tanlang
+</p>
+
+<p>3. Ovoz yuklangandan keyin AudioToText uni odatda <strong>bir necha daqiqa ichida matnga aylantirib beradi.</strong></p>
+
+<p>Agar siz ovozni qanday yuklashni bilmasangiz, ushbu qadamlar orqali oson bajarishingiz mumkin.</p>
+
+
+        <div id="modalBtns">
+            <button id="cancelBtn">Bekor qilish</button>
+            <button id="okBtn">Tushundim</button>
+        </div>
+    </div>
+</div>
+
+<div id="recordBtn">
+<svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+</div>
+
+<script>
+let recorder, stream, chunks=[], isRecording=false;
+const recordBtn = document.getElementById("recordBtn");
+const audioListDiv = document.getElementById("audioList");
+const audioNameInput = document.getElementById("audioNameInput");
+
+let audioContext, analyser, dataArray, source;
+
+function initVisualizer(stream){
+    audioContext = new (window.AudioContext||window.webkitAudioContext)();
+    analyser = audioContext.createAnalyser();
+    source = audioContext.createMediaStreamSource(stream);
+    source.connect(analyser);
+    analyser.fftSize = 256;
+    dataArray = new Uint8Array(analyser.frequencyBinCount);
+    requestAnimationFrame(updateVisualizer);
+}
+
+function updateVisualizer(){
+    if(analyser){
+        analyser.getByteFrequencyData(dataArray);
+        let avg = dataArray.reduce((a,b)=>a+b,0)/dataArray.length;
+        let intensity = Math.min(0.5+avg/512,1);
+        document.body.style.background = 
+        `linear-gradient(270deg,rgba(10,105,255,${intensity}),
+        rgba(0,207,255,${intensity}),rgba(10,105,255,${intensity}))`;
+    }
+    requestAnimationFrame(updateVisualizer);
+}
+
+function loadAudiosFromLocal(){
+    audioListDiv.innerHTML="";
+    let audios = JSON.parse(localStorage.getItem("myAudios")||"[]");
+
+    audios.forEach((item,index)=>{
+        const div = document.createElement("div");
+        div.className="audioItem";
+        div.innerHTML = `
+            <div class="name">${item.name}</div>
+            <audio controls src="${item.url}"></audio>
+
+            <div class="menu">
+                <button class="delete">O'chirish</button>
+                <button class="download">Yuklash</button>
+                <button class="transcribe">Matn</button>
+            </div>
+        `;
+        audioListDiv.appendChild(div);
+
+        div.querySelector(".delete").onclick = ()=>{
+            audios.splice(index,1);
+            localStorage.setItem("myAudios",JSON.stringify(audios));
+            loadAudiosFromLocal();
+        }
+        div.querySelector(".download").onclick = ()=>{
+            const a = document.createElement("a");
+            a.href = item.url;
+            a.download = item.name+".webm";
+            a.click();
+        }
+
+        div.querySelector(".transcribe").onclick = ()=>{
+            openUrlAfterModal = "https://audiototext.com/app";
+            modal.style.display = "flex";
+        }
+    });
+}
+
+recordBtn.onclick = async ()=>{
+    if(!isRecording){
+        try{
+            stream = await navigator.mediaDevices.getUserMedia({audio:true});
+            recorder = new MediaRecorder(stream);
+        } catch(err){ alert("Microfonga ruxsat yo‘q!"); return; }
+
+        initVisualizer(stream);
+
+        chunks=[];
+        recorder.ondataavailable = e=>chunks.push(e.data);
+        recorder.onstop = ()=>{
+            let filename = audioNameInput.value.trim() || "my_audio";
+            const blob = new Blob(chunks,{type:"audio/webm"});
+            const url = URL.createObjectURL(blob);
+            let audios = JSON.parse(localStorage.getItem("myAudios")||"[]");
+            audios.unshift({name:filename,url:url});
+            localStorage.setItem("myAudios",JSON.stringify(audios));
+            loadAudiosFromLocal();
+            audioNameInput.value = "";
+        }
+        recorder.start();
+        isRecording=true;
+        recordBtn.classList.add("active");
+    } else {
+        recorder.stop();
+        stream.getTracks().forEach(t=>t.stop());
+        isRecording=false;
+        recordBtn.classList.remove("active");
+    }
+}
+
+let openUrlAfterModal=null;
+
+const modal=document.getElementById("modal");
+document.getElementById("okBtn").onclick=()=>{
+    if(openUrlAfterModal) window.open(openUrlAfterModal,"_blank");
+    modal.style.display="none";
+}
+document.getElementById("cancelBtn").onclick=()=>{
+    modal.style.display="none";
+}
+
+loadAudiosFromLocal();
+</script>
+
+</body>
+</html>
